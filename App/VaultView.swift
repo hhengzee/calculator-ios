@@ -23,6 +23,8 @@ struct VaultView: View {
     @State private var showDeleteSelected = false
     @State private var cellFrames: [UUID: CGRect] = [:]
     @State private var paintSelecting = true
+    @State private var painting = false
+    @State private var suppressTapUntil = Date.distantPast
 
     private let columns = [
         GridItem(.flexible(), spacing: 2),
@@ -276,6 +278,9 @@ struct VaultView: View {
                 }
             }
             .onTapGesture {
+                if Date() < suppressTapUntil {
+                    return
+                }
                 if selectionMode {
                     if selectedIDs.contains(item.id) {
                         selectedIDs.remove(item.id)
@@ -286,29 +291,33 @@ struct VaultView: View {
                     selectedItem = item
                 }
             }
-            .gesture(
+            .simultaneousGesture(
                 LongPressGesture(minimumDuration: 0.4)
-                    .sequenced(before: DragGesture(
-                        minimumDistance: 0, coordinateSpace: .named("grid")))
-                    .onChanged { value in
-                        switch value {
-                        case .first(true):
-                            if !selectionMode {
-                                selectionMode = true
-                                selectedIDs = [item.id]
-                                paintSelecting = true
-                            } else {
-                                paintSelecting = !selectedIDs.contains(item.id)
-                                applyPaint(item.id)
-                            }
-                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        case .second(true, let drag):
-                            if let drag {
-                                paint(at: drag.location)
-                            }
-                        default:
-                            break
+                    .onEnded { _ in
+                        if !selectionMode {
+                            selectionMode = true
+                            selectedIDs = [item.id]
+                            paintSelecting = true
+                        } else {
+                            paintSelecting = !selectedIDs.contains(item.id)
+                            applyPaint(item.id)
                         }
+                        painting = true
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    }
+            )
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .named("grid"))
+                    .onChanged { drag in
+                        if painting {
+                            paint(at: drag.location)
+                        }
+                    }
+                    .onEnded { _ in
+                        if painting {
+                            suppressTapUntil = Date().addingTimeInterval(0.6)
+                        }
+                        painting = false
                     }
             )
     }
