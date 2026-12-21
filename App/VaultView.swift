@@ -18,6 +18,9 @@ struct VaultView: View {
     @State private var sharePayload: SharePayload?
     @State private var showChangePassword = false
     @State private var itemToDelete: VaultItem?
+    @State private var selectionMode = false
+    @State private var selectedIDs: Set<UUID> = []
+    @State private var showDeleteSelected = false
 
     private let columns = [
         GridItem(.flexible(), spacing: 2),
@@ -50,10 +53,13 @@ struct VaultView: View {
                     }
                 }
             }
-            .navigationTitle("我的文件")
+            .navigationTitle(selectionMode ? "已选 \(selectedIDs.count) 项" : "我的文件")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
+                    if selectionMode {
+                        Button("取消") { exitSelection() }
+                    } else {
                     Menu {
                         Button {
                             Task {
@@ -79,8 +85,18 @@ struct VaultView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    if selectionMode {
+                        Button(selectedIDs.count == store.items.count ? "取消全选" : "全选") {
+                            if selectedIDs.count == store.items.count {
+                                selectedIDs = []
+                            } else {
+                                selectedIDs = Set(store.items.map { $0.id })
+                            }
+                        }
+                    } else {
                     Menu {
                         Button {
                             showPhotoPicker = true
@@ -95,6 +111,30 @@ struct VaultView: View {
                     } label: {
                         Image(systemName: "plus")
                     }
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if selectionMode {
+                    HStack {
+                        Button {
+                            exportSelected()
+                        } label: {
+                            Label("导出", systemImage: "square.and.arrow.up")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .disabled(selectedIDs.isEmpty)
+                        Button(role: .destructive) {
+                            showDeleteSelected = true
+                        } label: {
+                            Label("删除", systemImage: "trash")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .disabled(selectedIDs.isEmpty)
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 12)
+                    .background(.ultraThinMaterial)
                 }
             }
             .overlay {
@@ -152,12 +192,48 @@ struct VaultView: View {
                 }
                 Button("取消", role: .cancel) { itemToDelete = nil }
             }
+            .confirmationDialog(
+                "删除选中的 \(selectedIDs.count) 个文件？",
+                isPresented: $showDeleteSelected,
+                titleVisibility: .visible
+            ) {
+                Button("删除", role: .destructive) {
+                    for item in store.items where selectedIDs.contains(item.id) {
+                        store.delete(item)
+                    }
+                    exitSelection()
+                }
+                Button("取消", role: .cancel) {}
+            }
+        }
+    }
+
+    private func exitSelection() {
+        selectionMode = false
+        selectedIDs = []
+    }
+
+    private func exportSelected() {
+        let selected = store.items.filter { selectedIDs.contains($0.id) }
+        Task {
+            let urls = await store.exportItems(selected)
+            if !urls.isEmpty {
+                sharePayload = SharePayload(urls: urls)
+            }
         }
     }
 
     private func thumbnailCell(_ item: VaultItem) -> some View {
         Button {
-            selectedItem = item
+            if selectionMode {
+                if selectedIDs.contains(item.id) {
+                    selectedIDs.remove(item.id)
+                } else {
+                    selectedIDs.insert(item.id)
+                }
+            } else {
+                selectedItem = item
+            }
         } label: {
             Color(white: 0.15)
                 .aspectRatio(1, contentMode: .fit)
@@ -169,6 +245,22 @@ struct VaultView: View {
                     } else {
                         Image(systemName: item.isVideo ? "video" : "doc")
                             .foregroundStyle(.secondary)
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if selectionMode {
+                        Image(systemName: selectedIDs.contains(item.id)
+                              ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 24))
+                            .foregroundStyle(selectedIDs.contains(item.id) ? .blue : .white)
+                            .background(Circle().fill(.white.opacity(
+                                selectedIDs.contains(item.id) ? 1 : 0.25)))
+                            .padding(6)
+                    }
+                }
+                .overlay {
+                    if selectionMode && selectedIDs.contains(item.id) {
+                        Rectangle().strokeBorder(.blue, lineWidth: 3)
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {
@@ -183,20 +275,10 @@ struct VaultView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .contextMenu {
-            Button {
-                Task {
-                    if let url = await store.decryptToTemp(item) {
-                        sharePayload = SharePayload(urls: [url])
-                    }
-                }
-            } label: {
-                Label("导出", systemImage: "square.and.arrow.up")
-            }
-            Button(role: .destructive) {
-                itemToDelete = item
-            } label: {
-                Label("删除", systemImage: "trash")
+        .onLongPressGesture {
+            if !selectionMode {
+                selectionMode = true
+                selectedIDs = [item.id]
             }
         }
     }
