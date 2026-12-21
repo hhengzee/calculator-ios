@@ -9,6 +9,8 @@ struct CalculatorView: View {
     @State private var pendingOp: String?
     @State private var waitingForOperand = false
     @State private var rawEntry = ""
+    @State private var lastOp: String?
+    @State private var lastOperand: Double?
 
     @State private var pendingCandidate: String?
     @State private var pendingWork: DispatchWorkItem?
@@ -123,6 +125,7 @@ struct CalculatorView: View {
             display = digit
             waitingForOperand = false
             rawEntry = digit
+            if accumulator == nil { lastOp = nil; lastOperand = nil }
         } else if display == "0" {
             display = digit
             rawEntry += digit
@@ -157,7 +160,11 @@ struct CalculatorView: View {
         cancelPending()
         rawEntry = ""
         guard let value = Double(display) else { return }
-        display = format(value / 100)
+        if let acc = accumulator, let pending = pendingOp, pending == "+" || pending == "−" {
+            display = format(acc * value / 100)
+        } else {
+            display = format(value / 100)
+        }
     }
 
     private func tapOperator(_ op: String) {
@@ -205,13 +212,19 @@ struct CalculatorView: View {
         }
         cancelPending()
         rawEntry = ""
-        guard let acc = accumulator, let pending = pendingOp,
-              let value = Double(display) else { return }
-        let result = compute(acc, pending, value)
-        display = format(result)
-        accumulator = nil
-        pendingOp = nil
-        waitingForOperand = true
+        guard let value = Double(display) else { return }
+        if let acc = accumulator, let pending = pendingOp {
+            let result = compute(acc, pending, value)
+            display = format(result)
+            lastOp = pending
+            lastOperand = value
+            accumulator = nil
+            pendingOp = nil
+            waitingForOperand = true
+        } else if let op = lastOp, let operand = lastOperand {
+            display = format(compute(value, op, operand))
+            waitingForOperand = true
+        }
     }
 
     private func compute(_ a: Double, _ op: String, _ b: Double) -> Double {
@@ -251,6 +264,8 @@ struct CalculatorView: View {
         pendingOp = nil
         waitingForOperand = false
         rawEntry = ""
+        lastOp = nil
+        lastOperand = nil
     }
 
     private func resetCalculator() {
