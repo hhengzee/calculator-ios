@@ -235,11 +235,15 @@ final class VaultStore: ObservableObject {
     }
 
     func exportAll() async -> [URL] {
-        guard keyData != nil, !items.isEmpty else { return [] }
+        await exportItems(items)
+    }
+
+    func exportItems(_ selected: [VaultItem]) async -> [URL] {
+        guard keyData != nil, !selected.isEmpty else { return [] }
         isBusy = true
         busyText = "正在准备导出"
         var urls: [URL] = []
-        for item in items {
+        for item in selected {
             if let url = await decryptToTemp(item) {
                 urls.append(url)
             }
