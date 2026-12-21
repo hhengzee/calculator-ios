@@ -21,6 +21,8 @@ struct VaultView: View {
     @State private var selectionMode = false
     @State private var selectedIDs: Set<UUID> = []
     @State private var showDeleteSelected = false
+    @State private var cellFrames: [UUID: CGRect] = [:]
+    @State private var paintSelecting = true
 
     private let columns = [
         GridItem(.flexible(), spacing: 2),
@@ -49,6 +51,10 @@ struct VaultView: View {
                             ForEach(store.items) { item in
                                 thumbnailCell(item)
                             }
+                        }
+                        .coordinateSpace(name: "grid")
+                        .onPreferenceChange(CellFrameKey.self) { frames in
+                            cellFrames = frames
                         }
                     }
                 }
@@ -262,6 +268,13 @@ struct VaultView: View {
             }
             .clipped()
             .contentShape(Rectangle())
+            .background {
+                GeometryReader { geo in
+                    Color.clear.preference(
+                        key: CellFrameKey.self,
+                        value: [item.id: geo.frame(in: .named("grid"))])
+                }
+            }
             .onTapGesture {
                 if selectionMode {
                     if selectedIDs.contains(item.id) {
@@ -273,13 +286,45 @@ struct VaultView: View {
                     selectedItem = item
                 }
             }
-            .onLongPressGesture(minimumDuration: 0.4) {
-                if !selectionMode {
-                    selectionMode = true
-                    selectedIDs = [item.id]
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                }
-            }
+            .gesture(
+                LongPressGesture(minimumDuration: 0.4)
+                    .sequenced(before: DragGesture(
+                        minimumDistance: 0, coordinateSpace: .named("grid")))
+                    .onChanged { value in
+                        switch value {
+                        case .first(true):
+                            if !selectionMode {
+                                selectionMode = true
+                                selectedIDs = [item.id]
+                                paintSelecting = true
+                            } else {
+                                paintSelecting = !selectedIDs.contains(item.id)
+                                applyPaint(item.id)
+                            }
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        case .second(true, let drag):
+                            if let drag {
+                                paint(at: drag.location)
+                            }
+                        default:
+                            break
+                        }
+                    }
+            )
+    }
+
+    private func applyPaint(_ id: UUID) {
+        if paintSelecting {
+            selectedIDs.insert(id)
+        } else {
+            selectedIDs.remove(id)
+        }
+    }
+
+    private func paint(at point: CGPoint) {
+        for (id, frame) in cellFrames where frame.contains(point) {
+            applyPaint(id)
+        }
     }
 
     private func copyToTemp(_ url: URL) -> URL? {
@@ -563,4 +608,13 @@ struct ShareSheet: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+
+
+struct CellFrameKey: PreferenceKey {
+    static var defaultValue: [UUID: CGRect] = [:]
+    static func reduce(value: inout [UUID: CGRect],
+                       nextValue: () -> [UUID: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
+    }
 }
