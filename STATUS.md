@@ -1,7 +1,7 @@
 # Build status
 
 - result: success
-- time: 2026-12-21 05:55:44 UTC
-- ipa_size_bytes: 241241
-- sha256: ab32be79dff667fcee83f00396519436755953ec12b676af6397e91ce5745fa9
+- time: 2026-12-21 06:35:50 UTC
+- ipa_size_bytes: 253964
+- sha256: 69c34b302b184da15ba7fd3287e564fa007956903bf071a0f8cd4cfef9f5e869
 - parts: 1
