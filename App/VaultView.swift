@@ -224,63 +224,62 @@ struct VaultView: View {
     }
 
     private func thumbnailCell(_ item: VaultItem) -> some View {
-        Button {
-            if selectionMode {
-                if selectedIDs.contains(item.id) {
-                    selectedIDs.remove(item.id)
+        Color(white: 0.15)
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if let image = store.thumbnails[item.id] {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
                 } else {
-                    selectedIDs.insert(item.id)
+                    Image(systemName: item.isVideo ? "video" : "doc")
+                        .foregroundStyle(.secondary)
                 }
-            } else {
-                selectedItem = item
             }
-        } label: {
-            Color(white: 0.15)
-                .aspectRatio(1, contentMode: .fit)
-                .overlay {
-                    if let image = store.thumbnails[item.id] {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
+            .overlay(alignment: .topTrailing) {
+                if selectionMode {
+                    Image(systemName: selectedIDs.contains(item.id)
+                          ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 24))
+                        .foregroundStyle(selectedIDs.contains(item.id) ? .blue : .white)
+                        .background(Circle().fill(.white.opacity(
+                            selectedIDs.contains(item.id) ? 1 : 0.25)))
+                        .padding(6)
+                }
+            }
+            .overlay {
+                if selectionMode && selectedIDs.contains(item.id) {
+                    Rectangle().strokeBorder(.blue, lineWidth: 3)
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if item.isVideo {
+                    Image(systemName: "play.circle.fill")
+                        .foregroundStyle(.white)
+                        .shadow(radius: 3)
+                        .padding(6)
+                }
+            }
+            .clipped()
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if selectionMode {
+                    if selectedIDs.contains(item.id) {
+                        selectedIDs.remove(item.id)
                     } else {
-                        Image(systemName: item.isVideo ? "video" : "doc")
-                            .foregroundStyle(.secondary)
+                        selectedIDs.insert(item.id)
                     }
+                } else {
+                    selectedItem = item
                 }
-                .overlay(alignment: .topTrailing) {
-                    if selectionMode {
-                        Image(systemName: selectedIDs.contains(item.id)
-                              ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 24))
-                            .foregroundStyle(selectedIDs.contains(item.id) ? .blue : .white)
-                            .background(Circle().fill(.white.opacity(
-                                selectedIDs.contains(item.id) ? 1 : 0.25)))
-                            .padding(6)
-                    }
-                }
-                .overlay {
-                    if selectionMode && selectedIDs.contains(item.id) {
-                        Rectangle().strokeBorder(.blue, lineWidth: 3)
-                    }
-                }
-                .overlay(alignment: .bottomTrailing) {
-                    if item.isVideo {
-                        Image(systemName: "play.circle.fill")
-                            .foregroundStyle(.white)
-                            .shadow(radius: 3)
-                            .padding(6)
-                    }
-                }
-                .clipped()
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onLongPressGesture {
-            if !selectionMode {
-                selectionMode = true
-                selectedIDs = [item.id]
             }
-        }
+            .onLongPressGesture(minimumDuration: 0.4) {
+                if !selectionMode {
+                    selectionMode = true
+                    selectedIDs = [item.id]
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                }
+            }
     }
 
     private func copyToTemp(_ url: URL) -> URL? {
