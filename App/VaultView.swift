@@ -289,7 +289,11 @@ struct ItemViewer: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         Task {
-                            if let url = tempURL ?? await store.decryptToTemp(item) {
+                            var url = tempURL
+                            if url == nil {
+                                url = await store.decryptToTemp(item)
+                            }
+                            if let url {
                                 sharePayload = SharePayload(urls: [url])
                             }
                         }
