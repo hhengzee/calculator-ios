@@ -22,7 +22,7 @@ struct CalculatorApp: App {
                 }
             }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .background {
+                if phase != .active {
                     lockNow()
                 }
             }
